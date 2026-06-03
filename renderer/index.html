@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCLaunch</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #2b2b2b;
+      --sidebar:   #232323;
+      --toolbar:   #3a3a3a;
+      --surface:   #333333;
+      --surface2:  #3d3d3d;
+      --border:    #1e1e1e;
+      --border2:   #444444;
+      --accent:    #5b9bd5;
+      --accent-h:  #4a8ac4;
+      --accent-dim:rgba(91,155,213,0.15);
+      --red:       #c0392b;
+      --red-h:     #a93226;
+      --green:     #27ae60;
+      --green-h:   #219a52;
+      --yellow:    #e67e22;
+      --muted:     #888888;
+      --text:      #dddddd;
+      --text2:     #aaaaaa;
+      --sans:      system-ui, -apple-system, 'Segoe UI', sans-serif;
+      --mono:      'SF Mono', 'Consolas', 'Menlo', monospace;
+      --radius:    4px;
+    }
+
+    html, body {
+      height: 100%; width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #app { display: flex; flex-direction: column; height: 100vh; }
+
+    /* ── Titlebar ── */
+    #titlebar {
+      height: 38px;
+      background: var(--toolbar);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+      gap: 8px;
+    }
+    .tl-spacer { width: 72px; flex-shrink: 0; }
+    #titlebar .app-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      -webkit-app-region: no-drag;
+    }
+    #titlebar .sep { color: var(--border2); margin: 0 2px; }
+    #titlebar .server-name {
+      font-size: 12px;
+      color: var(--muted);
+      -webkit-app-region: no-drag;
+    }
+    #titlebar .spacer { flex: 1; }
+    .status-pill {
+      display: flex; align-items: center; gap: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 3px 8px;
+      -webkit-app-region: no-drag;
+    }
+    .status-pill .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.3s;
+    }
+    .status-pill .dot.online { background: var(--green); }
+    .status-pill span {
+      font-size: 11px; color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    /* ── Screens ── */
+    .screen { display: none; flex: 1; min-height: 0; overflow: hidden; }
+    .screen.active { display: flex; }
+
+    /* ── Drop Screen ── */
+    #screen-drop {
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 40px;
+      background: var(--bg);
+    }
+    .drop-zone {
+      width: 100%;
+      max-width: 380px;
+      border: 1px dashed var(--border2);
+      border-radius: var(--radius);
+      padding: 44px 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      text-align: center;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+    .drop-icon {
+      width: 40px; height: 40px;
+      color: var(--muted);
+    }
+    .drop-zone h2 { font-size: 15px; font-weight: 600; color: var(--text); }
+    .drop-zone p { font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .btn-browse {
+      margin-top: 4px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius);
+      padding: 7px 20px;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+    .btn-browse:hover { background: var(--accent-h); }
+
+    /* ── Main Screen — sidebar layout ── */
+    #screen-main { flex-direction: row; overflow: hidden; height: 0; flex-grow: 1; }
+
+    /* Sidebar */
+    #sidebar {
+      width: 140px;
+      flex-shrink: 0;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 8px 0;
+      overflow: hidden;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      font-size: 12px;
+      color: var(--text2);
+      cursor: pointer;
+      border-left: 2px solid transparent;
+      transition: background 0.1s, color 0.1s;
+      margin: 1px 0;
+    }
+    .nav-item:hover { background: var(--surface); color: var(--text); }
+    .nav-item.active {
+      background: var(--surface);
+      color: var(--text);
+      border-left-color: var(--accent);
+    }
+    .nav-item svg { flex-shrink: 0; opacity: 0.7; }
+    .nav-item.active svg { opacity: 1; }
+    .nav-spacer { flex: 1; }
+    .nav-bottom {
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      margin-top: 4px;
+    }
+
+    /* Content area */
+    #content { flex-grow: 1; width: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Panes */
+    .pane { display: none; flex-grow: 1; height: 0; overflow: hidden; flex-direction: column; }
+    .pane.active { display: flex; }
+
+    /* Toolbar strip above pane content */
+    .pane-toolbar {
+      height: 36px;
+      background: var(--toolbar);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .pane-toolbar .pane-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text2);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-right: 8px;
+    }
+    .pane-body { flex-grow: 1; height: 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+
+    /* ── Buttons ── */
+    .btn {
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      padding: 5px 14px;
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      background: var(--surface2);
+      color: var(--text);
+      transition: background 0.1s, border-color 0.1s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: #484848; border-color: #555; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent-h); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-h); }
+    .btn-success { background: var(--green); border-color: var(--green-h); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: var(--green-h); }
+    .btn-danger { background: var(--red); border-color: var(--red-h); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: var(--red-h); }
+
+    /* ── Overview pane ── */
+    .info-table { width: 100%; border-collapse: collapse; }
+    .info-table tr { border-bottom: 1px solid var(--border); }
+    .info-table tr:last-child { border-bottom: none; }
+    .info-table td {
+      padding: 8px 10px;
+      font-size: 12px;
+      vertical-align: middle;
+    }
+    .info-table td:first-child {
+      color: var(--muted);
+      width: 130px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .info-table td:last-child { color: var(--text); }
+
+    .connect-addr {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--accent);
+      background: var(--accent-dim);
+      border: 1px solid rgba(91,155,213,0.25);
+      border-radius: var(--radius);
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+    .connect-addr:hover { border-color: var(--accent); }
+    .copy-hint { font-size: 10px; color: var(--muted); }
+
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .section-header {
+      background: var(--sidebar);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .section-body { padding: 10px; }
+
+    .tips { font-size: 12px; color: var(--text2); line-height: 1.7; padding: 2px 0; }
+    .tips strong { color: var(--text); font-weight: 500; }
+
+    /* ── Form elements ── */
+    .form-row {
+      display: flex;
+      align-items: center;
+      padding: 7px 10px;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .form-row:last-child { border-bottom: none; }
+    .form-row label {
+      font-size: 12px;
+      color: var(--text2);
+      min-width: 140px;
+      flex-shrink: 0;
+    }
+    .form-row .form-right {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .form-right .toggle-wrap { display: flex; align-items: center; }
+    input[type="text"],
+    input[type="number"],
+    select {
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 12px;
+      padding: 4px 8px;
+      outline: none;
+      transition: border-color 0.1s;
+      width: 100%;
+      min-width: 0;
+    }
+    .form-right > .toggle,
+    .toggle-wrap { align-self: center; flex-shrink: 0; width: auto; }
+    input:focus, select:focus { border-color: var(--accent); }
+    input[type="range"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex: 1;
+      padding: 0;
+    }
+    .range-val {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      background: var(--accent-dim);
+      border: 1px solid rgba(91,155,213,0.2);
+      border-radius: var(--radius);
+      padding: 2px 7px;
+      min-width: 68px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+      padding: 4px 10px 6px;
+      line-height: 1.5;
+    }
+
+    /* Toggle */
+    .toggle { position: relative; width: 32px; height: 18px; cursor: pointer; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+      position: absolute; inset: 0;
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      border-radius: 18px;
+      transition: all 0.15s;
+    }
+    .toggle input:checked + .toggle-track { background: var(--accent); border-color: var(--accent-h); }
+    .toggle-thumb {
+      position: absolute;
+      top: 2px; left: 2px;
+      width: 14px; height: 14px;
+      background: var(--muted);
+      border-radius: 50%;
+      transition: all 0.15s;
+    }
+    .toggle input:checked ~ .toggle-thumb { left: 16px; background: #fff; }
+
+    /* ── Whitelist ── */
+    #whitelist-list { display: flex; flex-direction: column; }
+    .wl-entry {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .wl-entry:last-child { border-bottom: none; }
+    .avatar {
+      width: 24px; height: 24px;
+      border-radius: 2px;
+      background: var(--surface2);
+      flex-shrink: 0;
+      object-fit: cover;
+    }
+    .wl-name { flex: 1; font-size: 12px; }
+    .wl-uuid { font-size: 10px; color: var(--muted); font-family: var(--mono); }
+    .wl-remove {
+      background: none; border: none; color: var(--muted);
+      cursor: pointer; font-size: 14px; padding: 2px 4px;
+      border-radius: 3px; line-height: 1;
+      transition: color 0.1s, background 0.1s;
+    }
+    .wl-remove:hover { color: var(--red); background: rgba(192,57,43,0.15); }
+    .wl-empty { font-size: 12px; color: var(--muted); padding: 12px 10px; }
+
+    /* ── Console ── */
+    #pane-console { background: #1a1a1a; }
+    #console-output {
+      flex-grow: 1;
+      height: 0;
+      overflow-y: auto;
+      padding: 8px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .line-out { color: #cccccc; }
+    .line-err { color: #e67e22; }
+    .line-sys { color: #666; font-style: italic; }
+    .line-ts  { color: #444; margin-right: 8px; }
+    #console-input-row {
+      display: flex;
+      border-top: 1px solid #111;
+      background: #222;
+      flex-shrink: 0;
+    }
+    #console-prompt { padding: 7px 10px; font-family: var(--mono); font-size: 12px; color: var(--accent); }
+    #console-cmd {
+      flex: 1; background: transparent; border: none;
+      color: var(--text); font-family: var(--mono); font-size: 12px;
+      padding: 7px 0; outline: none; width: 100%;
+    }
+    #console-send {
+      padding: 7px 14px; background: transparent; border: none;
+      border-left: 1px solid #111; color: var(--muted);
+      font-family: var(--mono); font-size: 11px; cursor: pointer;
+      transition: color 0.1s, background 0.1s;
+    }
+    #console-send:hover { color: var(--accent); background: rgba(91,155,213,0.1); }
+
+    /* ── Save bar ── */
+    #save-bar {
+      height: 36px;
+      border-top: 1px solid var(--border);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--toolbar);
+      flex-shrink: 0;
+    }
+    .save-hint { flex: 1; font-size: 11px; color: var(--muted); }
+    #save-status { font-size: 11px; color: var(--green); opacity: 0; transition: opacity 0.3s; }
+    #save-status.show { opacity: 1; }
+
+    /* ── EULA Modal ── */
+    #modal-eula {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.6);
+      display: none; align-items: center; justify-content: center; z-index: 100;
+    }
+    #modal-eula.show { display: flex; }
+    .modal-box {
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      padding: 24px;
+      max-width: 400px; width: 90%;
+      display: flex; flex-direction: column; gap: 12px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+    .modal-box h2 { font-size: 14px; font-weight: 600; }
+    .modal-box p { font-size: 12px; color: var(--text2); line-height: 1.6; }
+    .modal-box a { color: var(--accent); text-decoration: none; }
+    .modal-box a:hover { text-decoration: underline; }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #555; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Titlebar -->
+  <div id="titlebar">
+    <div class="tl-spacer"></div>
+    <span class="app-title">MCLaunch</span>
+    <span class="sep">/</span>
+    <span class="server-name" id="tb-server-name">No server loaded</span>
+    <div class="spacer"></div>
+    <div class="status-pill">
+      <div class="dot" id="tb-dot"></div>
+      <span id="tb-status">offline</span>
+    </div>
+  </div>
+
+  <!-- Drop Screen -->
+  <div id="screen-drop" class="screen active">
+    <div class="drop-zone" id="drop-zone">
+      <svg class="drop-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+        <path stroke-linecap="round" stroke-linejoin="round"
+          d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+      </svg>
+      <h2>Open Server Folder</h2>
+      <p>Drop your Minecraft server folder here,<br>or click Browse to select it.</p>
+      <button class="btn-browse" id="btn-browse">Browse…</button>
+    </div>
+  </div>
+
+  <!-- Main Screen -->
+  <div id="screen-main" class="screen">
+
+    <!-- Sidebar -->
+    <div id="sidebar">
+      <div class="nav-item active" data-tab="overview">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+        </svg>
+        Overview
+      </div>
+      <div class="nav-item" data-tab="settings">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/>
+        </svg>
+        Settings
+      </div>
+      <div class="nav-item" data-tab="whitelist">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        Whitelist
+      </div>
+      <div class="nav-item" data-tab="console">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+        </svg>
+        Console
+      </div>
+
+      <div class="nav-spacer"></div>
+      <div class="nav-bottom">
+        <div class="nav-item" id="btn-change-folder">
+          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+          </svg>
+          Change
+        </div>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div id="content">
+
+      <!-- Overview Pane -->
+      <div class="pane active" id="pane-overview">
+        <div class="pane-toolbar">
+          <span class="pane-title">Overview</span>
+          <button class="btn btn-success" id="btn-start">
+            <svg width="11" height="11" fill="currentColor" viewBox="0 0 16 16"><path d="M11.596 8.697l-6.363 3.692C4.662 12.703 4 12.345 4 11.692V4.308c0-.653.662-1.011 1.233-.697l6.363 3.692a.8.8 0 010 1.394z"/></svg>
+            Launch Server
+          </button>
+          <button class="btn btn-danger" id="btn-stop" disabled>
+            <svg width="11" height="11" fill="currentColor" viewBox="0 0 16 16"><path d="M5 3.5h6A1.5 1.5 0 0112.5 5v6a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 11V5A1.5 1.5 0 015 3.5z"/></svg>
+            Stop Server
+          </button>
+          <div style="flex:1"></div>
+          <button class="btn" id="btn-open-folder">Open Folder</button>
+        </div>
+        <div class="pane-body">
+          <div class="section">
+            <div class="section-header">Server Info</div>
+            <table class="info-table">
+              <tr>
+                <td>Name</td>
+                <td id="ov-name">—</td>
+              </tr>
+              <tr>
+                <td>Address</td>
+                <td>
+                  <div class="connect-addr" id="ov-addr" title="Click to copy">
+                    <span id="ov-addr-text">—</span>
+                    <span class="copy-hint">copy</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>JAR</td>
+                <td id="ov-jar" style="font-family:var(--mono);font-size:11px;color:var(--text2)">—</td>
+              </tr>
+              <tr>
+                <td>Java</td>
+                <td id="ov-java" style="font-family:var(--mono);font-size:11px;color:var(--text2)">—</td>
+              </tr>
+              <tr>
+                <td>RAM</td>
+                <td id="ov-ram" style="font-family:var(--mono);font-size:11px;color:var(--accent)">—</td>
+              </tr>
+              <tr>
+                <td>Max Players</td>
+                <td id="ov-players" style="font-family:var(--mono);font-size:11px">—</td>
+              </tr>
+            </table>
+          </div>
+
+          <div class="section">
+            <div class="section-header">Notes</div>
+            <div class="section-body">
+              <p class="tips">
+                Players on the <strong>same network</strong> use the address above.<br>
+                For players <strong>outside your home</strong>, port-forward your router or use playit.gg.<br>
+                After changing settings, <strong>save and restart</strong> the server.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings Pane -->
+      <div class="pane" id="pane-settings">
+        <div class="pane-toolbar">
+          <span class="pane-title">Settings</span>
+        </div>
+        <div class="pane-body">
+
+          <div class="section">
+            <div class="section-header">Server Executable</div>
+            <div class="form-row">
+              <label>Server JAR</label>
+              <div class="form-right">
+                <input type="text" id="s-jar" placeholder="server.jar" readonly style="font-family:var(--mono);font-size:11px" />
+                <button class="btn" id="btn-pick-jar" style="flex-shrink:0">Browse…</button>
+              </div>
+            </div>
+            <div class="hint">Auto-detected. Override if you have a versioned Paper / Forge / Fabric jar.</div>
+          </div>
+
+          <div class="section">
+            <div class="section-header">Network</div>
+            <div class="form-row">
+              <label>Port</label>
+              <div class="form-right"><input type="number" id="s-port" min="1024" max="65535" placeholder="25565" /></div>
+            </div>
+            <div class="form-row">
+              <label>Max Players</label>
+              <div class="form-right"><input type="number" id="s-maxplayers" min="1" max="100" placeholder="20" /></div>
+            </div>
+            <div class="form-row">
+              <label>MOTD</label>
+              <div class="form-right"><input type="text" id="s-motd" placeholder="A Minecraft Server" maxlength="59" /></div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-header">Performance</div>
+            <div class="form-row">
+              <label>RAM Allocation</label>
+              <div class="form-right">
+                <input type="range" id="s-ram" min="512" max="16384" step="256" value="2048" />
+                <div class="range-val" id="s-ram-val">2048 MB</div>
+              </div>
+            </div>
+            <div class="hint">Leave 1–2 GB free for your OS. Most servers are fine with 2–4 GB.</div>
+          </div>
+
+          <div class="section">
+            <div class="section-header">Gameplay</div>
+            <div class="form-row">
+              <label>Gamemode</label>
+              <div class="form-right">
+                <select id="s-gamemode">
+                  <option value="survival">Survival</option>
+                  <option value="creative">Creative</option>
+                  <option value="adventure">Adventure</option>
+                  <option value="spectator">Spectator</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <label>Difficulty</label>
+              <div class="form-right">
+                <select id="s-difficulty">
+                  <option value="peaceful">Peaceful</option>
+                  <option value="easy">Easy</option>
+                  <option value="normal">Normal</option>
+                  <option value="hard">Hard</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <label>Online Mode</label>
+              <div class="form-right">
+                <div class="toggle-wrap">
+                  <label class="toggle">
+                    <input type="checkbox" id="s-onlinemode" />
+                    <div class="toggle-track"></div>
+                    <div class="toggle-thumb"></div>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div class="form-row">
+              <label>Whitelist</label>
+              <div class="form-right">
+                <div class="toggle-wrap">
+                  <label class="toggle">
+                    <input type="checkbox" id="s-whitelist" />
+                    <div class="toggle-track"></div>
+                    <div class="toggle-thumb"></div>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-header">Advanced</div>
+            <div class="form-row">
+              <label>JVM Arguments</label>
+              <div class="form-right"><input type="text" id="s-jvmargs" placeholder="-Xmx2048M -Xms1024M" style="font-family:var(--mono);font-size:11px" /></div>
+            </div>
+            <div class="hint">RAM slider updates Xmx/Xms automatically. Edit manually only if needed.</div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Whitelist Pane -->
+      <div class="pane" id="pane-whitelist">
+        <div class="pane-toolbar">
+          <span class="pane-title">Whitelist</span>
+          <span style="font-size:11px;color:var(--muted)" id="wl-count">0 players</span>
+          <div style="flex:1"></div>
+          <label style="font-size:11px;color:var(--text2);display:flex;align-items:center;gap:6px">
+            Enabled
+            <label class="toggle">
+              <input type="checkbox" id="wl-enabled" />
+              <div class="toggle-track"></div>
+              <div class="toggle-thumb"></div>
+            </label>
+          </label>
+        </div>
+        <div class="pane-body">
+          <div class="section" style="flex:1">
+            <div id="whitelist-list"></div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <input type="text" id="wl-input" placeholder="Username or UUID…" style="flex:1" />
+            <button class="btn btn-primary" id="btn-wl-add">Add Player</button>
+          </div>
+          <div class="hint" style="padding:0">Saved to whitelist.json on the next Save.</div>
+        </div>
+      </div>
+
+      <!-- Console Pane -->
+      <div class="pane" id="pane-console">
+        <div class="pane-toolbar">
+          <span class="pane-title">Console</span>
+        </div>
+        <div id="console-output"></div>
+        <div id="console-input-row">
+          <div id="console-prompt">❯</div>
+          <input id="console-cmd" type="text" placeholder="server command…" autocomplete="off" />
+          <button id="console-send">RUN</button>
+        </div>
+      </div>
+
+      <!-- Save bar -->
+      <div id="save-bar">
+        <span class="save-hint">Saves to server.properties &amp; whitelist.json</span>
+        <span id="save-status">✓ Saved</span>
+        <button class="btn btn-primary" id="btn-save">Save Settings</button>
+      </div>
+
+    </div><!-- /content -->
+  </div><!-- /screen-main -->
+</div><!-- /app -->
+
+<!-- EULA Modal -->
+<div id="modal-eula">
+  <div class="modal-box">
+    <h2>Minecraft EULA</h2>
+    <p>
+      This server requires you to accept the
+      <a href="https://aka.ms/MinecraftEULA" target="_blank">Minecraft End User License Agreement</a>
+      before it can start. By clicking Accept you agree to Mojang's terms.
+    </p>
+    <div class="modal-actions">
+      <button class="btn" id="eula-cancel">Cancel</button>
+      <button class="btn btn-primary" id="eula-accept">Accept &amp; Start</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

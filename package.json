@@ -1,0 +1,15 @@
+{
+  "name": "mclaunch",
+  "version": "1.0.0",
+  "description": "A friendly Minecraft Java server manager",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "electron": "^33.4.0"
+  }
+}
